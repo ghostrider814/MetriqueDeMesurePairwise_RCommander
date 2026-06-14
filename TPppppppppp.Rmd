@@ -1,0 +1,48 @@
+---
+title: "TP_GroupeP"
+author: "Moi mm"
+date: "2026-05-12"
+output: html_document
+---
+
+1 Installation des packages
+```{r}
+install . packages ( c ( " cluster " , " factoextra " , " fpc " , " ggplot2 " ,
+" gridExtra " ) )
+```
+
+
+2 Chargement de jeu de données et suppression de la colonne
+des classes si elle existe :
+```{r}
+base _ path <- " chemin / vers / le / dossier / data / "
+ df <- read . table ( paste0 ( base _ path , nom , " . txt " ) , header =
+FALSE )
+ if ( lab ) df <- df [ , - ncol ( df ) ] # Supprimer la colonne des
+labels
+```
+
+
+Indice de Hubert-Levin
+
+Génération des paires de points
+
+```{r}
+ paires <- combn (1: n , 2)
+# Nombre total de paires = n (n -1) / 2
+ n _ paires <- ncol ( paires )
+
+ distances <- numeric ( n _ paires )
+ meme _ cluster <- logical ( n _ paires )
+
+for ( k in seq _ len ( n _ paires ) ) {
+ i <- paires [1 , k ]
+ j <- paires [2 , k ]
+ distances [ k ] <- dist _ mat [i , j ]
+
+# Verifier si i et j sont dans le meme cluster
+ meme _ cluster [ k ] <- ( clusters [ i ] == clusters [ j ])
+ }
+ distances _ triees <- sort ( distances 
+```
+

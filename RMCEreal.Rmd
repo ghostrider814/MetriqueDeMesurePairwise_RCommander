@@ -1,0 +1,140 @@
+---
+title: "Untitled"
+author: "Moi mm"
+date: "2026-05-19"
+output: html_document
+---
+
+```{r}
+# ═══════════════════════════════════════════════════════════
+# PARAMÈTRES À MODIFIER
+# ═══════════════════════════════════════════════════════════
+
+chemin  <- "C:/Users/shint/OneDrive/Documents/1_PDF Cours et TD EIDIA/IA/Apprentissage Automatique non supervisé/Projet/dataset/R15.txt"  # ← ton fichier
+k       <- 15                               # ← ton nombre de clusters
+n_runs  <- 20                               # ← nombre d'essais kmeans
+max_paires <- 2000                            # ← limite paires pour gros datasets
+
+# ═══════════════════════════════════════════════════════════
+# FONCTIONS
+# ═══════════════════════════════════════════════════════════
+
+rmce <- function(X, labels) {
+  total <- 0.0
+  for (cl in unique(labels)) {
+    pts      <- X[labels == cl, , drop = FALSE]
+    centroid <- colMeans(pts)
+    total    <- total + sum(rowSums(sweep(pts, 2, centroid)^2))
+  }
+  return(sqrt(total / nrow(X)))
+}
+
+get_indices <- function(X, labels, max_paires) {
+  D      <- as.matrix(dist(X))
+  pairs  <- which(lower.tri(D), arr.ind = TRUE)
+  d_vals <- D[pairs]
+  p_vals <- as.integer(labels[pairs[,1]] != labels[pairs[,2]])
+
+  N <- length(d_vals)
+  if (N > max_paires) {
+    idx    <- sample(N, max_paires)
+    d_vals <- d_vals[idx]
+    p_vals <- p_vals[idx]
+    N      <- max_paires
+  }
+
+  idx_i   <- rep(1:(N-1), times = rev(seq_len(N-1)))
+  idx_j   <- unlist(lapply(2:N, function(i) i:N))
+  dd      <- d_vals[idx_i] - d_vals[idx_j]
+  dp      <- p_vals[idx_i] - p_vals[idx_j]
+  s_plus  <- sum(dd * dp > 0)
+  s_minus <- sum(dd * dp < 0)
+
+  pb    <- cor(p_vals, d_vals, method = "pearson")
+  gamma <- ifelse((s_plus + s_minus) > 0,
+                  (s_plus - s_minus) / (s_plus + s_minus), NA)
+  gplus <- ifelse(N > 1, 2 * s_minus / (N * (N-1)), NA)
+  tau   <- ifelse(N > 1, (s_plus - s_minus) / (0.5 * N * (N-1)), NA)
+
+  return(c(Point_Biserial = pb,
+           Gamma          = gamma,
+           Gplus          = gplus,
+           Tau            = tau))
+}
+
+# ═══════════════════════════════════════════════════════════
+# CHARGEMENT DU DATASET
+# ═══════════════════════════════════════════════════════════
+
+data   <- read.table(chemin, header = TRUE, sep = "\t",
+                     stringsAsFactors = FALSE, fill = TRUE)
+X      <- as.matrix(scale(data[, sapply(data, is.numeric)]))
+X      <- X[complete.cases(X), ]
+
+cat(sprintf("Dataset chargé : %d points, %d variables\n\n",
+            nrow(X), ncol(X)))
+
+# ═══════════════════════════════════════════════════════════
+# N_RUNS CLUSTERINGS DIFFÉRENTS
+# ═══════════════════════════════════════════════════════════
+
+cat(sprintf("Calcul sur %d clusterings (k = %d)...\n\n", n_runs, k))
+
+tous_resultats <- data.frame()
+
+for (run in 1:n_runs) {
+  set.seed(run)
+  km     <- kmeans(X, centers = k, nstart = 1,
+                   algorithm = "Lloyd", iter.max = 100)
+  labels <- km$cluster
+
+  # Vérifier que tous les clusters sont non vides
+  if (length(unique(labels)) < k) next
+
+  rc      <- rmce(X, labels)
+  indices <- get_indices(X, labels, max_paires)
+
+  tous_resultats <- rbind(tous_resultats, data.frame(
+    run            = run,
+    RMCE_run       = rc,
+    Point_Biserial = indices["Point_Biserial"],
+    Gamma          = indices["Gamma"],
+    Gplus          = indices["Gplus"],
+    Tau            = indices["Tau"]
+  ))
+}
+
+# ═══════════════════════════════════════════════════════════
+# RMCE DE CHAQUE MÉTRIQUE
+# = RMCE du clustering optimal selon chaque métrique
+# ═══════════════════════════════════════════════════════════
+
+# Chaque métrique choisit son meilleur clustering
+best_pb    <- tous_resultats[which.max(tous_resultats$Point_Biserial), ]
+best_gamma <- tous_resultats[which.max(tous_resultats$Gamma),          ]
+best_gplus <- tous_resultats[which.min(tous_resultats$Gplus),          ]
+best_tau   <- tous_resultats[which.max(tous_resultats$Tau),            ]
+
+resultats_finaux <- data.frame(
+  Indice = c("Point_Biserial", "Gamma", "G+", "Tau"),
+  RMCE   = round(c(
+    best_pb$RMCE_run,
+    best_gamma$RMCE_run,
+    best_gplus$RMCE_run,
+    best_tau$RMCE_run
+  ), 4)
+)
+
+# ═══════════════════════════════════════════════════════════
+# AFFICHAGE
+# ═══════════════════════════════════════════════════════════
+
+cat(sprintf("=== RMCE de chaque indice | %s | k = %d ===\n\n",
+            basename(chemin), k))
+print(resultats_finaux, row.names = FALSE)
+
+cat(sprintf("\n  → Meilleur indice (RMCE le plus faible) : %s (%.4f)\n",
+    resultats_finaux$Indice[which.min(resultats_finaux$RMCE)],
+    min(resultats_finaux$RMCE)))
+```
+

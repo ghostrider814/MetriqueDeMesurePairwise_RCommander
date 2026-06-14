@@ -1,0 +1,187 @@
+---
+title: "TP_GroupeN"
+author: "Moi mm"
+date: "2026-05-12"
+output: html_document
+---
+
+```{r}
+# == = =========================================================
+# TP : Detection du nombre optimal de clusters
+# Indices : Hartigan , Ratkowsky - Lance , Statistiques de Pente
+# Datasets : R15 , D31 , a1 , dim2
+# = = = == = ======================================================
+packages <- c ( " ggplot2 " , " gridExtra " )
+installed <- rownames ( installed . packages () )
+for ( p in packages ) {
+if ( ! ( p % in % installed ) ) {
+install . packages (p , dependencies = TRUE )
+}
+}
+library ( ggplot2 )
+library ( gridExtra )
+set . seed (123)
+# CHANGE THE PATHS ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! !
+datasets <- list (
+R15 = list ( path = " C : / Users / alien / Downloads / R15 . txt " , real _ k =
+15) ,
+D31 = list ( path = " C : / Users / alien / Downloads / D31 . txt " , real _ k =
+31) ,
+a1 = list ( path = " C : / Users / alien / Downloads / a1 . txt " , real _ k =
+20) ,
+dim2 = list ( path = " C : / Users / alien / Downloads / dim2 . txt " , real _ k =
+9)
+)
+kmax <- 40
+minmax _ scale <- function ( data ) {
+as . data . frame ( lapply ( data , function ( x ) {
+( x - min ( x ) ) / ( max ( x ) - min ( x ) )
+}) )
+}
+prepare _ data <- function ( path ) {
+df <- read . table ( path , header = FALSE )
+if ( ncol ( df ) > 2) {
+df <- df [ , 1:2]
+}
+
+df <- as . data . frame ( df )
+colnames ( df ) <- c ( " X " , " Y " )
+return ( df )
+}
+compute _ wss <- function ( data , kmax ) {
+wss <- numeric ( kmax )
+for ( k in 1: kmax ) {
+km <- kmeans ( data , centers = k , nstart = 25)
+wss [ k ] <- km $ tot . withinss
+}
+return ( wss )
+}
+hartigan _ index <- function ( data , kmax ) {
+n <- nrow ( data )
+wss <- compute _ wss ( data , kmax )
+H <- numeric ( kmax - 1)
+for ( k in 1:( kmax - 1) ) {
+H [ k ] <- (( wss [ k ] / wss [ k + 1]) - 1) * ( n - k - 1)
+}
+candidate <- which ( H [2: length ( H ) ] < 10)
+if ( length ( candidate ) > 0) {
+best _ k <- candidate [1] + 1
+} else {
+best _ k <- which . min ( abs ( H - 10) )
+}
+return ( list ( values = H , best _ k = best _k , wss = wss ) )
+}
+ratkowsky _ lance _ index <- function ( data , clusters ) {
+data <- as . data . frame ( data )
+p <- ncol ( data )
+total _ mean <- colMeans ( data )
+labels <- unique ( clusters )
+ratios <- numeric ( p )
+for ( j in 1: p ) {
+Tj <- sum (( data [ , j ] - total _ mean [ j ]) ^2)
+Bj <- 0
+for ( cl in labels ) {
+cluster _ data <- data [ clusters == cl , j ]
+nj <- length ( cluster _ data )
+cluster _ mean <- mean ( cluster _ data )
+
+Bj <- Bj + nj * ( cluster _ mean - total _ mean [ j ]) ^2
+}
+ratios [ j ] <- Bj / Tj
+}
+return ( sqrt ( mean ( ratios ) ) )
+}
+compute _ ratkowsky _ lance <- function ( data , kmax ) {
+values <- numeric ( kmax - 1)
+for ( k in 2: kmax ) {
+km <- kmeans ( data , centers = k , nstart = 25)
+values [ k - 1] <- ratkowsky _ lance _ index ( data , km $ cluster )
+}
+best _ k <- which . max ( values ) + 1
+return ( list ( values = values , best _ k = best _ k ) )
+}
+slope _ statistics <- function ( data , kmax ) {
+wss <- compute _ wss ( data , kmax )
+slope <- numeric ( kmax - 1)
+for ( k in 2: kmax ) {
+slope [ k - 1] <- wss [ k - 1] - wss [ k ]
+}
+second _ diff <- diff ( slope )
+best _ k <- which . min ( second _ diff ) + 2
+return ( list ( values = slope , best _ k = best _k , wss = wss ) )
+}
+plot _ index <- function ( k _ values , values , title , ylab , best _k , real _
+k ) {
+ggplot ( data . frame ( k = k _ values , value = values ) , aes ( x = k , y =
+value ) ) +
+geom _ line ( color = " blue " , linewidth = 1) +
+geom _ point ( color = " red " , size = 2) +
+geom _ vline ( xintercept = best _k , color = " darkgreen " , linetype =
+" dashed " , linewidth = 1) +
+geom _ vline ( xintercept = real _k , color = " purple " , linetype = "
+dotted " , linewidth = 1) +
+scale _ x _ continuous ( breaks = seq ( min ( k _ values ) , max ( k _ values ) ,
+by = 2) ) +
+labs ( title = title , subtitle = paste ( " Best ␣ k ␣ = " , best _k , " | ␣
+Real ␣ k ␣ = " , real _ k ) ) +
+theme _ minimal ()
+}
+
+all _ results <- data . frame ()
+for ( name in names ( datasets ) ) {
+cat ( " \ n
+= == =========================================================\ n
+" )
+cat ( " Dataset : " , name , " \ n " )
+cat ( "
+= == =========================================================\ n
+" )
+data _ raw <- prepare _ data ( datasets [[ name ]] $ path )
+real _ k <- datasets [[ name ]] $ real _ k
+versions <- list (
+Raw = data _ raw ,
+ZScore = as . data . frame ( scale ( data _ raw ) ) ,
+MinMax = minmax _ scale ( data _ raw )
+)
+for ( version _ name in names ( versions ) ) {
+cat ( " \n - - - ␣ Version : " , version _ name , " - - -\ n " )
+data <- versions [[ version _ name ]]
+hartigan <- hartigan _ index ( data , kmax )
+rl <- compute _ ratkowsky _ lance ( data , kmax )
+slope <- slope _ statistics ( data , kmax )
+cat ( " Real ␣ k : " , real _k , " \ n " )
+cat ( " Hartigan ␣ best ␣ k : " , hartigan $ best _k , " \ n " )
+cat ( " Ratkowsky - Lance ␣ best ␣ k : " , rl $ best _k , " \ n " )
+cat ( " Slope ␣ Statistics ␣ best ␣ k : " , slope $ best _k , " \ n " )
+all _ results <- rbind (
+all _ results ,
+data . frame (
+Dataset = name ,
+Version = version _ name ,
+Real _ K = real _k ,
+Hartigan _ K = hartigan $ best _k ,
+Ratkowsky _ Lance _ K = rl $ best _k ,
+Slope _ K = slope $ best _ k
+)
+)
+p1 <- plot _ index (1:( kmax - 1) , hartigan $ values ,
+paste ( name , " -" , version _ name , " -␣ Hartigan " ) ,
+" Hartigan " , hartigan $ best _k , real _ k )
+p2 <- plot _ index (2: kmax , rl $ values ,
+paste ( name , " -" , version _ name , " -␣ Ratkowsky -
+Lance " ) ,
+" Ratkowsky - Lance " , rl $ best _k , real _ k )
+p3 <- plot _ index (2: kmax , slope $ values ,
+paste ( name , " -" , version _ name , " -␣ Statistiques
+␣ de ␣ Pente " ) ,
+" Variation ␣ de ␣ WSS " , slope $ best _k , real _ k )
+print ( grid . arrange ( p1 , p2 , p3 , ncol = 1) )
+}
+}
+cat ( " \ n \ n ================ ␣ FINAL ␣ RESULTS ␣ ================\ n " )
+print ( all _ results )
+write . csv ( all _ results , " results _ indices _ clusters . csv " , row . names =
+FALSE )
+cat ( " \ nResults ␣ saved ␣ as : ␣ results _ indices _ clusters . csv \ n " )
+```
+

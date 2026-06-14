@@ -1,0 +1,162 @@
+---
+title: "Untitled"
+output: word_document
+date: "2026-04-25"
+---
+
+```{r}
+# =====================================================
+# TP Clustering — Gamma Index avec DBSCAN
+# =====================================================
+
+library(dbscan)
+library(factoextra)
+library(RColorBrewer)
+
+# ====================== CHARGEMENT ======================
+file_path <- "C:/Users/penci/Desktop/3eme année DOC/Apprentissage non supervisé/dataset/a2.txt"
+df <- read.table(file_path, header = FALSE)
+
+if (ncol(df) > 2) {
+  cat("Suppression de la colonne label\n")
+  df <- df[, 1:2]
+}
+df <- as.data.frame(lapply(df, as.numeric))
+cat("Dataset chargé :", nrow(df), "points\n\n")
+
+# ====================== GAMMA INDEX ======================
+
+gamma_index_fast <- function(data, labels) {
+
+  data   <- as.matrix(data)
+  labels <- as.integer(labels)
+
+  valid <- labels > 0
+  if (sum(valid) < 30) {
+    cat("  Trop peu de points dans les clusters\n")
+    return(NA_real_)
+  }
+
+  data_v <- data[valid, , drop = FALSE]
+  lab_v  <- labels[valid]
+  n      <- nrow(data_v)
+
+  d_vec <- as.vector(dist(data_v))
+
+  
+
+  idx_j <- rep(1:(n - 1), (n - 1):1)
+  idx_i <- unlist(mapply(seq, from = 2:n, to = rep(n, n - 1),
+                         SIMPLIFY = FALSE))
+  same  <- lab_v[idx_i] == lab_v[idx_j]
+
+  intra <- d_vec[same]
+  inter <- d_vec[!same]
+
+  cat("  Intra :", length(intra), "| Inter :", length(inter), "\n")
+
+  if (length(intra) == 0 || length(inter) == 0) return(NA_real_)
+
+
+  max_intra <- 5000
+  if (length(intra) > max_intra) {
+    set.seed(123)
+    ratio <- length(intra) / max_intra
+    intra <- sample(intra, max_intra)
+    cat("  Échantillonnage intra (ratio :", round(ratio, 2), ")\n")
+  } else {
+    ratio <- 1
+  }
+
+ 
+  inter_sorted <- sort(inter)
+
+ 
+  s_plus  <- sum(length(inter) - findInterval(intra, inter_sorted))
+
+ 
+  s_minus <- sum(findInterval(intra, inter_sorted, left.open = TRUE))
+
+ 
+  s_plus  <- s_plus  * ratio
+  s_minus <- s_minus * ratio
+
+  total <- s_plus + s_minus
+  if (total == 0) return(NA_real_)
+
+  return((s_plus - s_minus) / total)
+}
+
+# ====================== DBSCAN + GAMMA ======================
+run_dbscan_gamma <- function(data, nom_version, minPts = 5) {
+  cat("\n--- Version :", nom_version, "---\n")
+
+  data_m <- as.matrix(data)
+
+  eps <- quantile(kNNdist(data_m, k = minPts), 0.88, na.rm = TRUE)
+  cat("eps estimé :", round(eps, 4), "\n")
+
+  db       <- dbscan(data_m, eps = eps, minPts = minPts)
+  clusters <- db$cluster
+  n_clust  <- length(unique(clusters[clusters > 0]))
+  n_noise  <- sum(clusters == 0)
+  cat("Clusters :", n_clust, "| Bruit :", n_noise, "\n")
+
+  gamma_val <- gamma_index_fast(data_m, clusters)
+  cat("Gamma Index :", round(gamma_val, 4), "\n")
+
+  if (ncol(data) == 2) {
+    nb_col  <- max(12, n_clust + 1)
+    palette <- colorRampPalette(brewer.pal(12, "Paired"))(nb_col)
+    p <- fviz_cluster(list(data = data_m, cluster = clusters),
+                      geom = "point", ellipse.type = "norm",
+                      palette = palette, ggtheme = theme_minimal(),
+                      main = paste("DBSCAN —", nom_version),
+                      subtitle = paste("Gamma =", round(gamma_val, 4),
+                                       "| Clusters =", n_clust,
+                                       "| Bruit =", n_noise))
+    print(p)
+  }
+
+  list(gamma = gamma_val, clusters = n_clust,
+       bruit = n_noise, eps = eps)
+}
+
+# ====================== NORMALISATIONS (pré-calculées) ======================
+# OPTIMISATION 6 : calculs de normalisation faits une seule fois
+# et stockés → pas de recalcul dans run_dbscan_gamma()
+df_min    <- apply(df, 2, min)
+df_range  <- apply(df, 2, max) - df_min
+df_minmax <- as.data.frame(scale(df, center = df_min, scale = df_range))
+df_zscore <- as.data.frame(scale(df))
+
+# ====================== EXÉCUTION ======================
+cat("=== CALCUL DU GAMMA INDEX SUR 3 VERSIONS ===\n")
+
+t0 <- proc.time()
+
+res_brutes <- run_dbscan_gamma(df,        "Données Brutes",       minPts = 5)
+res_minmax <- run_dbscan_gamma(df_minmax, "Min-Max Normalization", minPts = 5)
+res_zscore <- run_dbscan_gamma(df_zscore, "Z-score Normalization", minPts = 5)
+
+duree <- (proc.time() - t0)["elapsed"]
+cat("\nTemps total :", round(duree, 1), "secondes\n")
+
+# ====================== RÉSULTATS FINAUX ======================
+cat("\n================= RÉSULTATS FINAUX =================\n")
+
+resultats <- data.frame(
+  Version  = c("Brutes", "Min-Max", "Z-score"),
+  Gamma    = round(c(res_brutes$gamma, res_minmax$gamma, res_zscore$gamma), 4),
+  Clusters = c(res_brutes$clusters, res_minmax$clusters, res_zscore$clusters),
+  Bruit    = c(res_brutes$bruit, res_minmax$bruit, res_zscore$bruit)
+)
+
+print(resultats)
+
+meilleure <- resultats[which.max(resultats$Gamma), ]
+cat("\nMeilleure version :", meilleure$Version,
+    "avec Gamma =", meilleure$Gamma, "\n")
+
+```
+

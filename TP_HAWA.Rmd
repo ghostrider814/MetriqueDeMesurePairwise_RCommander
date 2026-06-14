@@ -1,0 +1,127 @@
+---
+title: "TP_Hawa"
+author: "Moi mm"
+date: "2026-05-12"
+output: html_document
+---
+
+#Objectif
+L’objectif de ce TP est d’appliquer et comparer plusieurs métriques de validation interne pour
+évaluer la qualité du clustering :
+ *Davies-Bouldin Index*
+ *Dunn Index*
+ *Davies-Bouldin Star Index (DB*)*
+ *Root Mean Square Error*
+Les jeux de données utilisés incluent :
+D31, R15, Spirale, Flame, Dim2
+Le nombre réel de clusters étant connu, on pourra comparer la qualité des résultats.
+Consignes
+*1. Charger et visualiser chaque dataset*
+*2. Appliquer K-means avec différents k*
+*3. Calculer les métriques (DB, Dunn, DB*, RMSE)*
+*4. Comparer les résultats avec le nombre réel*
+*5. Analyser la performance de chaque métrique*
+
+
+
+#1. Installer les packages nécessaires :
+```{r}
+install.packages(c("cluster", "factoextra", "clusterCrit" , ‘’ggplot2’’ ))
+library(cluster)
+library(factoextra)
+library(clusterCrit)
+library(ggplot2)
+```
+
+
+#2. Charger un jeu de données et supprimer la colonne des classes si elle existe :
+```{r}
+df <- read.table("C:/Users/koita/Downloads/D31.txt", header = FALSE)
+df <- as.data.frame(lapply(df, as.numeric)
+```
+
+
+
+#3. Application de K-means avec différents
+```{r}
+kmax <- 40
+```
+
+
+#4. Calcul des métriques
+##4.1 Davies-Bouldin Index (DB)
+```{r}
+db_index <- sapply(2:kmax, function(k) {
+cl <- kmeans(df, centers = k, nstart =
+10)$cluster
+intCriteria(as.matrix(df), cl,
+"Davies_Bouldin")$davies_bouldin
+})
+plot(2:kmax, db_index, type="b",
+main="Davies-Bouldin Index",
+xlab="k", ylab="DB")
+```
+
+
+##4.2 Dunn Index
+```{r}
+dunn_index <- sapply(2:kmax, function(k) {
+cl <- kmeans(df, centers = k, nstart = 10)$cluster
+intCriteria(as.matrix(df), cl, "Dunn")$dunn
+})
+plot(2:kmax, dunn_index, type="b",
+main="Dunn Index",
+xlab="k", ylab="Dunn")
+```
+
+
+##4.3 DB*
+```{r}
+db_star <- function(data, clusters) {
+centroids <- aggregate(data, list(clusters), mean)[,-1]
+S <- sapply(unique(clusters), function(i) {
+mean(dist(data[clusters == i, ]))
+})
+db_vals <- c()
+for (i in 1:length(S)) {
+vals <- c()
+for (j in 1:length(S)) {
+if (i != j) {
+M <- dist(rbind(centroids[i,], centroids[j,]))
+vals <- c(vals, (S[i] + S[j]) / M)
+}
+}
+db_vals <- c(db_vals, mean(vals))
+}
+return(mean(db_vals))
+}
+dbs <- sapply(2:kmax, function(k) {
+cl <- kmeans(df, centers = k, nstart = 10)$cluster
+db_star(df, cl)
+})
+plot(2:kmax, dbs, type="b",
+main="Davies-Bouldin Star (DB*)",
+xlab="k", ylab="DB*"
+```
+
+
+#4.4 RMSE
+```{r}
+rmse <- function(data, clusters, centers) {
+error <- 0
+for (i in 1:nrow(data)) {
+c <- centers[clusters[i], ]
+error <- error + sum((data[i, ] - c)^2)
+}
+sqrt(error / nrow(data))
+}
+rmse_vals <- sapply(2:kmax, function(k) {
+km <- kmeans(df, centers = k, nstart = 10)
+rmse(df, km$cluster, km$centers)
+})
+plot(2:kmax, rmse_vals, type="b",
+main="RMSE",
+xlab="k", ylab="RMSE")
+```
+
+
